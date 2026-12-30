@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="id">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gabung Order</title>
+<meta name="color-scheme" content="light dark">
+<style>
+:root{--bg:#f1f5f9;--card:#fff;--fg:#0f172a;--mut:#475569;--line:#cbd5e1;--pri:#0369a1;--go:#15803d;--bad:#b91c1c}
+@media(prefers-color-scheme:dark){:root{--bg:#0b1220;--card:#162033;--fg:#f1f5f9;--mut:#a8b6ca;--line:#334155;--pri:#38bdf8;--go:#22c55e;--bad:#f87171}}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:560px;padding:12px 12px 140px;background:var(--bg);color:var(--fg);font:17px/1.5 system-ui,sans-serif}
+h1{font-size:22px;margin:4px 0 12px}
+h2{font-size:18px;margin:0}
+input,select,button,.btn{font:inherit;min-height:52px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--fg);padding:10px 14px;width:100%;touch-action:manipulation}
+button,.btn{font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;text-align:center;text-decoration:none}
+button:disabled{opacity:.5}
+:focus-visible{outline:3px solid var(--pri);outline-offset:2px}
+.pri{background:var(--go);border-color:var(--go);color:#fff;font-size:19px}
+@media(prefers-color-scheme:dark){.pri{color:#04150a}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin:0 0 12px}
+label{display:block;margin-top:10px;font-size:15px;color:var(--mut)}
+.baris-input{display:flex;gap:8px;align-items:center}
+.baris-input button{width:auto;flex:none}
+.kepala{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.kepala button{width:auto;color:var(--bad)}
+summary{min-height:48px;display:flex;align-items:center;font-weight:600;cursor:pointer}
+summary::before{content:'▸';margin-right:8px}
+details[open]>summary::before{content:'▾'}
+.chip{justify-content:flex-start;text-align:left;font-weight:400;font-size:15px;margin-top:8px}
+.target{box-shadow:0 0 0 3px var(--pri)}
+.mengisi{position:sticky;top:0;background:var(--pri);color:var(--card);border-radius:10px;padding:8px 12px;margin-top:10px;font-weight:600}
+.terbaik{border:3px solid var(--go)}
+.angka{font-size:24px;font-weight:700;color:var(--go);font-variant-numeric:tabular-nums}
+.rugi{color:var(--bad)}
+ol{padding-left:22px}li{margin:4px 0}
+a{color:var(--pri)}
+small{color:var(--mut);display:block;margin-top:8px}
+.bar{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:8px 12px calc(8px + env(safe-area-inset-bottom))}
+.bar>div{max-width:536px;margin:auto;display:flex;gap:10px}
+.bar #tambah{flex:0 0 36%}
+#status{max-width:536px;margin:0 auto 6px;font-size:15px}
+#status:empty{margin:0}
+</style>
+<h1>Gabung Order</h1>
+
+<section class="card">
+<h2>Posisi kamu</h2>
+<button type="button" id="gps">Pakai GPS sekarang</button>
+<label for="posisi">atau ketik alamat</label>
+<input type="text" id="posisi" placeholder="alamat atau -6.2,106.8">
+</section>
+
+<section class="card">
+<h2>Isi dari screenshot</h2>
+<label class="btn" for="ss">Pilih screenshot</label>
+<input type="file" id="ss" accept="image/*" hidden>
+<div class="mengisi" id="mengisi" hidden></div>
+<div id="baris"></div>
+</section>
+
+<div id="orders"></div>
+<div id="hasil"></div>
+
+<details class="card"><summary>Pengaturan motor</summary>
+<label>Km per liter<input type="number" id="kml" value="45" min="1" inputmode="decimal"></label>
+<label>Harga bensin per liter (Rp)<input type="number" id="harga" value="10000" min="0" inputmode="numeric"></label>
+<label>Maksimal order dibawa bersamaan<input type="number" id="maks" value="3" min="1" max="5" inputmode="numeric"></label>
+</details>
+
+<details class="card"><summary>Google Maps (opsional)</summary>
+<label>API key<input type="password" id="kunci" autocomplete="off"></label>
+<small>Aktifkan "Places API (New)" dan "Routes API", lalu batasi key ke alamat halaman ini. Tanpa key: pakai OpenStreetMap, titik dan jarak bisa beda dari Google Maps.</small>
+</details>
+
+<div class="bar">
+<p id="status" role="status"></p>
+<div><button type="button" id="tambah">+ Order</button><button type="button" id="hitung" class="pri">Hitung</button></div>
+</div>
+
+<template id="tpl">
+<section class="card order">
+<div class="kepala"><h2></h2><button type="button" class="hapus">Hapus</button></div>
+<label>Status<select class="status">
+<option value="calon">Calon (belum diambil)</option>
+<option value="ambil">Sudah diambil, belum dijemput</option>
+<option value="bawa">Barang sudah dibawa</option>
+</select></label>
+<label>Jemput</label><div class="baris-input"><input type="text" class="jemput" aria-label="Alamat jemput"><button type="button" class="tempel">Tempel</button></div>
+<label>Antar</label><div class="baris-input"><input type="text" class="antar" aria-label="Alamat antar"><button type="button" class="tempel">Tempel</button></div>
+<label>Tarif bersih (Rp)</label><div class="baris-input"><input type="number" class="tarif" min="0" inputmode="numeric" aria-label="Tarif bersih"><button type="button" class="tempel">Tempel</button></div>
+</section>
+</template>
+
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<script>
+// --- core (diuji oleh test.js) ---
+// km: matriks jarak, indeks 0 = posisi sekarang. orders: {wajib, jemput|null, antar, tarif}
+function rute(km, orders) {
+  let best = { km: Infinity, stops: [] };
+  const state = orders.map(o => (o.jemput === null ? 1 : 0)); // 0 belum jemput, 1 dibawa, 2 selesai
+  (function jalan(pos, total, stops) {
+    if (total >= best.km) return;
+    if (state.every(s => s === 2)) { best = { km: total, stops }; return; }
+    orders.forEach((o, i) => {
+      const s = state[i];
+      if (s === 2) return;
+      const next = s === 0 ? o.jemput : o.antar;
+      state[i] = s + 1;
+      jalan(next, total + km[pos][next], [...stops, { order: i, titik: next, jemput: s === 0 }]);
+      state[i] = s;
+    });
+  })(0, 0, []);
+  return best;
+}
+
+// Semua kombinasi calon + order wajib, diurutkan dari untung tambahan per km tambahan.
+function pilihan(km, orders, maks, rpPerKm) {
+  const wajib = orders.filter(o => o.wajib);
+  const calon = orders.filter(o => !o.wajib);
+  const dasar = rute(km, wajib).km;
+  const out = [];
+  for (let mask = 1; mask < 1 << calon.length; mask++) {
+    const ambil = calon.filter((_, i) => mask >> i & 1);
+    if (wajib.length + ambil.length > maks) continue;
+    const semua = [...wajib, ...ambil];
+    const r = rute(km, semua);
+    if (!isFinite(r.km)) continue;
+    const tambahKm = r.km - dasar;
+    const untung = ambil.reduce((a, o) => a + o.tarif, 0) - tambahKm * rpPerKm;
+    out.push({ ambil, semua, stops: r.stops, km: r.km, tambahKm, untung, perKm: untung / Math.max(tambahKm, 0.1) });
+  }
+  return out.sort((a, b) => b.perKm - a.perKm || b.untung - a.untung);
+}
+// Koordinat "lat,lon" atau link panjang Google Maps (pin !3d!4d lebih tepat daripada @ pusat layar).
+function koordinat(teks) {
+  const m = teks.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/)
+    || teks.match(/^\s*(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)\s*$/)
+    || teks.match(/(?:@|[?&](?:q|query|destination)=)(-?\d+\.\d+)(?:,|%2C)(-?\d+\.\d+)/);
+  return m ? { lat: +m[1], lon: +m[2] } : null;
+}
+// --- akhir core ---
+
+async function google(url, mask, body) {
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': $('#kunci').value.trim(), 'X-Goog-FieldMask': mask },
+    body: JSON.stringify(body),
+  });
+  const j = await res.json();
+  if (!res.ok) throw new Error('Google Maps: ' + ((j.error || j[0]?.error)?.message || res.status));
+  return j;
+}
+
+const $ = s => document.querySelector(s);
+const rp = n => 'Rp' + Math.round(n).toLocaleString('id-ID');
+let fokus = null;
+
+function el(tag, text, cls) {
+  const e = document.createElement(tag);
+  if (text) e.textContent = text;
+  if (cls) e.className = cls;
+  return e;
+}
+
+function isi(input, teks) {
+  input.value = input.type === 'number' ? (teks.match(/\d[\d.,]*/)?.[0] || '').replace(/[.,]/g, '') : teks.trim();
+}
+
+function tandai(input) {
+  document.querySelectorAll('.target').forEach(e => e.classList.remove('target'));
+  fokus = input;
+  const kotak = $('#mengisi');
+  kotak.hidden = !input || !$('#baris').children.length;
+  if (!input) return;
+  input.classList.add('target');
+  kotak.textContent = 'Ketuk teks untuk mengisi: ' + input.closest('.order').querySelector('h2').textContent + ', ' +
+    (input.classList.contains('jemput') ? 'Jemput' : input.classList.contains('antar') ? 'Antar' : 'Tarif');
+}
+
+const kolom = () => [...document.querySelectorAll('.jemput,.antar,.tarif')];
+
+function tambah() {
+  const node = $('#tpl').content.cloneNode(true).firstElementChild;
+  node.querySelector('.hapus').onclick = () => { node.remove(); nomori(); tandai(kolom().find(i => !i.value) || null); };
+  node.querySelectorAll('.tempel').forEach(b => (b.onclick = async () => {
+    try { isi(b.previousElementSibling, await navigator.clipboard.readText()); }
+    catch { $('#status').textContent = 'Tidak bisa tempel otomatis. Tekan lama di kolomnya.'; b.previousElementSibling.focus(); }
+  }));
+  $('#orders').append(node);
+  nomori();
+}
+function nomori() {
+  document.querySelectorAll('.order h2').forEach((l, i) => (l.textContent = 'Order ' + String.fromCharCode(65 + i)));
+}
+$('#tambah').onclick = tambah;
+tambah(); tambah();
+
+for (const id of ['kml', 'harga', 'maks', 'kunci']) {
+  const f = $('#' + id);
+  try { f.value = localStorage.getItem(id) || f.value; } catch {}
+  f.onchange = () => { try { localStorage.setItem(id, f.value); } catch {} };
+}
+
+const gps = () => navigator.geolocation.getCurrentPosition(
+  p => ($('#posisi').value = p.coords.latitude.toFixed(6) + ',' + p.coords.longitude.toFixed(6)),
+  e => ($('#status').textContent = 'GPS gagal: ' + e.message + '. Ketik alamat saja.'),
+  { enableHighAccuracy: true, timeout: 10000 });
+$('#gps').onclick = gps;
+
+document.addEventListener('focusin', e => { if (e.target.matches('.jemput,.antar,.tarif')) tandai(e.target); });
+
+$('#ss').onchange = async e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  $('#baris').replaceChildren();
+  $('#status').textContent = 'Membaca screenshot...';
+  try {
+    const { data } = await Tesseract.recognize(file, 'ind');
+    for (const t of data.text.split('\n').map(s => s.trim()).filter(s => s.length > 3)) {
+      const b = el('button', t, 'chip');
+      b.type = 'button';
+      b.onclick = () => {
+        if (!fokus || !fokus.isConnected) return;
+        isi(fokus, t);
+        const semua = kolom();
+        tandai(semua[semua.indexOf(fokus) + 1] || fokus); // lanjut ke kolom berikutnya
+      };
+      $('#baris').append(b);
+    }
+    $('#status').textContent = '';
+    tandai(kolom().find(i => !i.value) || kolom()[0]);
+  } catch (err) {
+    $('#status').textContent = 'Gagal baca screenshot: ' + err;
+  }
+};
+
+const cache = new Map();
+let terakhir = 0;
+async function cari(teks) {
+  const k = koordinat(teks);
+  if (k) return { ...k, nama: k.lat + ',' + k.lon };
+  if (/^https?:\/\//.test(teks.trim())) throw new Error('Link pendek tidak bisa dibaca. Buka di browser, lalu salin link panjangnya atau koordinatnya.');
+  const pakaiGoogle = !!$('#kunci').value.trim();
+  const id = pakaiGoogle + teks;
+  if (cache.has(id)) return cache.get(id);
+  let p;
+  if (pakaiGoogle) {
+    const j = await google('https://places.googleapis.com/v1/places:searchText',
+      'places.displayName,places.formattedAddress,places.location', { textQuery: teks, regionCode: 'ID', languageCode: 'id' });
+    const h = j.places?.[0];
+    if (h) p = { lat: h.location.latitude, lon: h.location.longitude, nama: (h.displayName?.text || '') + ', ' + h.formattedAddress };
+  } else {
+    // Nominatim: maksimal 1 permintaan per detik
+    await new Promise(r => setTimeout(r, Math.max(0, terakhir + 1100 - Date.now())));
+    terakhir = Date.now();
+    const res = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=id&q=' + encodeURIComponent(teks));
+    if (!res.ok) throw new Error('Pencarian alamat gagal (' + res.status + ')');
+    const [hit] = await res.json();
+    if (hit) p = { lat: +hit.lat, lon: +hit.lon, nama: hit.display_name };
+  }
+  if (!p) throw new Error('Alamat tidak ketemu: "' + teks + '". Persingkat, atau tempel koordinat dari Google Maps.');
+  cache.set(id, p);
+  return p;
+}
+
+async function matriks(titik) {
+  if ($('#kunci').value.trim()) {
+    const wp = titik.map(p => ({ waypoint: { location: { latLng: { latitude: p.lat, longitude: p.lon } } } }));
+    const rows = await google('https://routes.googleapis.com/distanceMatrix/v2:computeRouteMatrix',
+      'originIndex,destinationIndex,distanceMeters,condition', { origins: wp, destinations: wp, travelMode: 'TWO_WHEELER' });
+    const km = titik.map(() => titik.map(() => Infinity));
+    for (const r of rows) if (r.condition === 'ROUTE_EXISTS') km[r.originIndex || 0][r.destinationIndex || 0] = (r.distanceMeters || 0) / 1000;
+    return km;
+  }
+  const loc = titik.map(p => ({ lat: p.lat, lon: p.lon }));
+  // motor_scooter: menghindari tol, beda dari rute mobil
+  const res = await fetch('https://valhalla1.openstreetmap.de/sources_to_targets?json=' +
+    encodeURIComponent(JSON.stringify({ sources: loc, targets: loc, costing: 'motor_scooter', units: 'kilometers' })));
+  if (!res.ok) throw new Error('Layanan jarak gagal (' + res.status + ')');
+  const j = await res.json();
+  return j.sources_to_targets.map(row => row.map(c => c.distance ?? Infinity));
+}
+
+$('#hitung').onclick = async () => {
+  const tombol = $('#hitung');
+  tombol.disabled = true;
+  $('#hasil').replaceChildren();
+  try {
+    const kml = +$('#kml').value, harga = +$('#harga').value, maks = +$('#maks').value;
+    if (!(kml > 0) || !(maks >= 1 && maks <= 5)) throw new Error('Cek km/liter dan maksimal order (1-5).');
+    const input = [...document.querySelectorAll('.order')].map((n, i) => ({
+      huruf: String.fromCharCode(65 + i),
+      status: n.querySelector('.status').value,
+      jemput: n.querySelector('.jemput').value.trim(),
+      antar: n.querySelector('.antar').value.trim(),
+      tarif: +n.querySelector('.tarif').value,
+    })).filter(o => o.jemput || o.antar);
+    if (!$('#posisi').value.trim()) throw new Error('Isi posisi sekarang.');
+    if (!input.some(o => o.status === 'calon')) throw new Error('Belum ada calon order.');
+    if (input.length > 8) throw new Error('Maksimal 8 order sekali hitung.');
+    for (const o of input) {
+      if (!o.antar || (o.status !== 'bawa' && !o.jemput)) throw new Error('Order ' + o.huruf + ': alamat belum lengkap.');
+      if (o.status === 'calon' && !(o.tarif > 0)) throw new Error('Order ' + o.huruf + ': isi tarif.');
+    }
+    $('#status').textContent = 'Mencari alamat...';
+    const titik = [await cari($('#posisi').value.trim())];
+    const label = ['Posisi'];
+    const orders = [];
+    for (const o of input) {
+      let j = null;
+      if (o.status !== 'bawa') { j = titik.push(await cari(o.jemput)) - 1; label[j] = 'Jemput ' + o.huruf; }
+      const a = titik.push(await cari(o.antar)) - 1;
+      label[a] = 'Antar ' + o.huruf;
+      orders.push({ huruf: o.huruf, wajib: o.status !== 'calon', jemput: j, antar: a, tarif: o.tarif });
+    }
+    $('#status').textContent = 'Menghitung jarak...';
+    const list = pilihan(await matriks(titik), orders, maks, harga / kml);
+
+    const cek = el('details', '', 'card');
+        cek.append(el('summary', 'Cek titik yang ditemukan (kalau salah, hasil ikut salah)'));
+    titik.forEach((p, i) => {
+      const l = el('a', 'lihat di Maps');
+      l.target = '_blank';
+      l.rel = 'noopener';
+      l.href = 'https://www.google.com/maps/search/?api=1&query=' + p.lat + ',' + p.lon;
+      const d = el('div', label[i] + ': ' + p.nama + ' — ');
+      d.append(l);
+      cek.append(d);
+    });
+    cek.append(el('small', $('#kunci').value.trim() ? 'Sumber: Google Maps' : 'Sumber: OpenStreetMap (bukan Google)'));
+
+    list.slice(0, 5).forEach((h, n) => {
+      const d = el('section', '', n || h.untung <= 0 ? 'card' : 'card terbaik');
+      d.append(el('h2', (n || h.untung <= 0 ? '' : 'TERBAIK: ') + 'Ambil ' + h.ambil.map(o => o.huruf).join(' + ')));
+      d.append(el('div', h.untung > 0 ? '+' + rp(h.untung) : 'RUGI ' + rp(-h.untung), h.untung > 0 ? 'angka' : 'angka rugi'));
+      d.append(el('div', h.untung > 0 ? 'untung tambahan, ' + rp(h.perKm) + ' per km' : 'lebih baik skip'));
+      d.append(el('div', 'Tambah ' + h.tambahKm.toFixed(1) + ' km, total ' + h.km.toFixed(1) + ' km, bensin ' + rp(h.km * harga / kml)));
+      const ol = el('ol');
+      h.stops.forEach(s => ol.append(el('li', label[s.titik])));
+      d.append(ol);
+      const koord = h.stops.map(s => titik[s.titik].lat + ',' + titik[s.titik].lon);
+      const a = el('a', 'Buka rute di Google Maps', 'btn');
+      a.target = '_blank';
+      a.rel = 'noopener';
+      a.href = 'https://www.google.com/maps/dir/?api=1&travelmode=two-wheeler&origin=' + titik[0].lat + ',' + titik[0].lon +
+        '&destination=' + koord.at(-1) + '&waypoints=' + encodeURIComponent(koord.slice(0, -1).join('|'));
+      d.append(a);
+      $('#hasil').append(d);
+    });
+    $('#hasil').append(cek);
+    $('#hasil').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    $('#status').textContent = list.length ? '' : 'Tidak ada kombinasi yang muat. Cek maksimal order.';
+  } catch (err) {
+    $('#status').textContent = err.message;
+  } finally {
+    tombol.disabled = false;
+  }
+};
+</script>
+</html>
